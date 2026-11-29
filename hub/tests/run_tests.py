@@ -102,7 +102,7 @@ async def main():
     before = prov()["api_calls"]
     for _ in range(5):
         st, body = get(f"/player_api.php?{CRED}&action=get_live_streams")
-    check("live streams served", st == 200 and len(json.loads(body)) == 6)
+    check("live streams served", st == 200 and len(json.loads(body)) == 7)
     check("live streams cached (no extra provider calls)", prov()["api_calls"] == before, prov()["api_calls"] - before)
     st, body = get(f"/xmltv.php?{CRED}")
     check("xmltv served", st == 200 and b"<tv>" in body)
@@ -207,6 +207,43 @@ async def main():
     await asyncio.sleep(0.5)
     favs = [m for m in inA if m.get("type") == "favorites"][-1]
     check("favourites synced to all TVs", st == st2 == st3 == 200 and favs["live"] == [102, 555], favs)
+
+    # ---- Sports finder ----
+    import datetime as _dt
+    st, body = get(f"/api/sports?{CRED}")
+    sp = json.loads(body) if st == 200 else {}
+    evs = sp.get("events", [])
+    f1 = [e for e in evs if e["sport"] == "f1" and e["onNow"]]
+    check("sports finder lists Formula 1 on now", st == 200 and len(f1) == 1, [(e["sportName"], e["title"]) for e in evs][:6])
+    if f1:
+        chans = sorted(c["id"] for c in f1[0]["channels"])
+        check("same event grouped across channels (HD + UHD)", chans == [103, 107], f1[0]["channels"])
+        sast = _dt.datetime.fromtimestamp(f1[0]["start"] / 1000, _dt.timezone(_dt.timedelta(hours=2))).strftime("%H:%M")
+        check("times shown in South African time", f1[0]["startText"] == sast and sp["timezone"].startswith("SAST"), (f1[0]["startText"], sast))
+        check("live flag from the listing", f1[0]["live"] is True)
+    far = [e for e in evs if e["sport"] == "motogp"]
+    check("sports kept up to 7 days ahead (MotoGP in 3 days)", far and far[0]["start"] > time.time() * 1000 + 60 * 3600 * 1000, [(e["title"], e["day"]) for e in far])
+    check("non-sport listings ignored", not any("Golf" in e["title"] for e in evs))
+    check("premier league from channel + listing", any(e["sport"] == "epl" for e in evs))
+
+    inS = []
+    wsS = await ws_client("SportsTV", inS)
+    st, body = get(f"/api/sports/settings?{CRED}", "PUT", json.dumps({"enabled": ["rugby", "epl"], "keywords": ["Test Grand Prix"], "alertMinutes": 60}).encode())
+    check("sports settings saved", st == 200 and json.loads(body)["keywords"] == ["Test Grand Prix"], body[:200])
+    await asyncio.sleep(1.5)
+    st, body = get(f"/api/sports?{CRED}")
+    evs2 = json.loads(body)["events"]
+    check("unfollowed sport removed (Formula 1 off)", not any(e["sport"] == "f1" for e in evs2), [e["sport"] for e in evs2][:8])
+    check("custom keyword finds events", any(e["sport"] == "custom:test grand prix" for e in evs2), [e["sportName"] for e in evs2][:8])
+    check("TVs told the sports list changed", any(m.get("type") == "sportsChanged" for m in inS))
+    # an alert should arrive for the next live listing starting within 60 minutes
+    for _ in range(80):
+        if any(m.get("type") == "sportAlert" for m in inS): break
+        await asyncio.sleep(1)
+    al = [m for m in inS if m.get("type") == "sportAlert"]
+    check("alert pushed before a live event starts", al and al[0]["event"]["live"] and al[0]["event"]["channels"], al[:1])
+    get(f"/api/sports/settings?{CRED}", "PUT", json.dumps({"enabled": ["motogp", "f1", "ucl", "epl", "rugby", "cricket", "tennis"], "keywords": [], "alertMinutes": 5}).encode())
+    await wsS.close()
 
     # ---- HLS for Chromecast ----
     t0 = time.time()

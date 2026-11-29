@@ -22,6 +22,11 @@ One IPTV (Xtream) account, shared with every TV in the house.
 - **Casting from the phone:** tap **Cast** and pick either a TV that has the app open (it opens the player and
   plays the channel, staying in sync) or any **Chromecast / Google Cast** device. For Cast devices the hub slices
   the same stream into a live HLS playlist (no transcoding), so casting still uses the one provider connection.
+- **🏆 Sports:** upcoming MotoGP, Formula 1, rugby, cricket, tennis, Premier League and Champions League
+  broadcasts, plus your own keywords (e.g. Springboks, Stormers), with the channels showing them. Times are in
+  South African time (SAST). The hub finds them in the TV guide up to 7 days ahead, and TVs and phones get a
+  banner a few minutes before a followed live event starts. Choose sports on any TV or phone; the choice
+  applies to all of them.
 - **TV guide:** for channels your provider has no guide for (e.g. Sky Sports, Premier Sports), the hub merges free
   public guides from epgshare01 (UK and South Africa by default). Check or fix the matches on the hub's
   **Guide matching** page at `http://<pc-ip>:8090/epg`.

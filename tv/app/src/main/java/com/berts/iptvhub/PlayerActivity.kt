@@ -338,6 +338,11 @@ class PlayerActivity : Activity(), HubSync.Listener, PlaybackEngine.Listener {
         }
     }
 
+    override fun onSportAlert(event: SportEvent) {
+        if (event.channels.any { it.id == currentId }) showMessage("🔔 ${event.startText}: ${event.title} - starting on this channel")
+        else showMessage("🔔 ${event.startText} SAST: ${event.sportName} - ${event.title} on ${event.channels.first().name}")
+    }
+
     private fun idleMessage(s: HubState): String = when {
         s.reason?.startsWith("stopped by") == true -> "Playback was ${s.reason}"
         s.reason == "upstream_failed" -> "The IPTV provider stopped sending this channel"

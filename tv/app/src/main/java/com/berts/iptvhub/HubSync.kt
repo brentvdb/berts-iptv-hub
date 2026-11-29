@@ -25,6 +25,10 @@ class HubSync(private val config: HubConfig, private val api: HubApi, private va
         /** A phone asked this TV to play a channel. */
         fun onCastPlay(streamId: Int, from: String) {}
         fun onCastResult(ok: Boolean, target: String) {}
+        /** The hub's sports list changed (new guide data or settings). */
+        fun onSportsChanged() {}
+        /** A followed live event starts in a few minutes. */
+        fun onSportAlert(event: SportEvent) {}
     }
 
     @Volatile var state: HubState? = null
@@ -132,6 +136,8 @@ class HubSync(private val config: HubConfig, private val api: HubApi, private va
                             if (id >= 0) listeners.forEach { it.onCastPlay(id, json.optString("from", "a phone")) }
                         }
                         "castResult" -> listeners.forEach { it.onCastResult(json.optBoolean("ok"), json.optString("target", "TV")) }
+                        "sportsChanged" -> listeners.forEach { it.onSportsChanged() }
+                        "sportAlert" -> HubApi.parseSportEvent(json.optJSONObject("event"))?.let { e -> listeners.forEach { it.onSportAlert(e) } }
                         "favorites" -> {
                             val arr = json.optJSONArray("live")
                             val ids = if (arr == null) emptyList() else (0 until arr.length()).map { arr.optInt(it) }

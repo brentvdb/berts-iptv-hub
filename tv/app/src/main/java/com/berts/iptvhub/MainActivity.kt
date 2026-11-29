@@ -38,6 +38,9 @@ class MainActivity : Activity(), HubSync.Listener, Library.Listener {
     private lateinit var categoryAdapter: CategoryAdapter
     private lateinit var channelAdapter: ChannelAdapter
     private lateinit var nowPlaying: Button
+    private lateinit var alertBanner: Button
+    private var alertEvent: SportEvent? = null
+    private val hideAlert = Runnable { alertBanner.visibility = View.GONE; alertEvent = null }
     private lateinit var connection: TextView
     private lateinit var listTitle: TextView
     private lateinit var emptyText: TextView
@@ -134,8 +137,13 @@ class MainActivity : Activity(), HubSync.Listener, Library.Listener {
         header.addView(nowPlaying, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
         connection = label("", 14f, Neon.MUTED)
         header.addView(connection, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(12) })
+        header.addView(neonButton("🏆 Sports", Neon.GREEN) { startActivity(Intent(this, SportsActivity::class.java)) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(10) })
         header.addView(neonButton("Settings", Neon.MAGENTA) { startActivity(Intent(this, SettingsActivity::class.java)) })
         root.addView(header)
+
+        alertBanner = neonButton("", Neon.AMBER) { watchAlert() }.apply { visibility = View.GONE }
+        root.addView(alertBanner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
 
         // Body: categories | channels | details
         val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -383,6 +391,22 @@ class MainActivity : Activity(), HubSync.Listener, Library.Listener {
     }
 
     override fun onConnection(connected: Boolean) = updateConnection(connected)
+
+    override fun onSportAlert(event: SportEvent) {
+        alertEvent = event
+        alertBanner.text = "🔔  ${event.startText} SAST  ·  ${event.sportName}: ${event.title}  ·  ${event.channels.first().name}   -  press to watch"
+        alertBanner.visibility = View.VISIBLE
+        handler.removeCallbacks(hideAlert)
+        handler.postDelayed(hideAlert, 15 * 60_000L)
+    }
+
+    private fun watchAlert() {
+        val e = alertEvent ?: return
+        hideAlert.run()
+        PlayerActivity.zapList = channelAdapter.items.map { it.id }.ifEmpty { hub.library.channels.map { it.id } }
+        hub.config.lastChannelId = e.channels.first().id
+        openPlayer(e.channels.first().id, join = false)
+    }
 
     private fun updateConnection(connected: Boolean) {
         connection.text = if (connected) "● Hub connected" else "● Connecting to hub…"

@@ -147,6 +147,20 @@ first request switches the hub to that channel, just as a TV does, and waits a f
 segments. A Cast device fetching the playlist counts as a viewer. Responses include
 `Access-Control-Allow-Origin: *` for the Cast receiver.
 
+### Sports finder
+
+The hub classifies guide listings into the sports you follow, using names, competitions and channel hints
+(e.g. "Arsenal v Chelsea" on a Premier League channel). Darts, table tennis, Formula E and similar are
+excluded. The same event shown on several channels (HD/UHD/backup) is grouped into one entry, with favourite
+channels listed first. Sports listings are kept up to **7 days** ahead (other listings 36 h).
+
+- `GET /api/sports?username=..&password=..[&live=1][&sport=f1]` returns events with `startText`/`endText`/`day`
+  in SAST (UTC+2), `live`, `onNow` and `channels`
+- `GET/PUT /api/sports/settings` with `{"enabled":["motogp","f1","ucl","epl","rugby","cricket","tennis"],"keywords":["Springboks"],"alertMinutes":5}`
+  (stored in `data\sports.json`)
+- Sync pushes `{"type":"sportsChanged"}` when the list changes, and `{"type":"sportAlert","event":{…}}` shortly
+  before a followed **live** event starts (`alertMinutes`, 0 = off)
+
 ### 3. EPG worked out on the hub
 
 The hub parses the provider's XMLTV once after each guide update, so TV boxes don't have to:

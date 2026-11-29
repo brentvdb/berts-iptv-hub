@@ -115,7 +115,7 @@ public sealed class EpgIndex
             catch (Exception ex) when (!ct.IsCancellationRequested) { _log.LogWarning("Public EPG {Url} unavailable: {Msg}", url, ex.Message); }
         }
 
-        var signature = string.Join("|", providerXml?.Path ?? "-", _provider.LiveIndexVersion, _map.Version,
+        var signature = string.Join("|", providerXml?.Path ?? "-", _provider.LiveIndexVersion, _map.Version, SportRules.Version,
             string.Join(",", extras.Select(e => e.path)));
         if (signature == _built.Signature) return _built;
 
@@ -246,6 +246,7 @@ public sealed class EpgIndex
     {
         var from = DateTimeOffset.UtcNow - Before;
         var to = DateTimeOffset.UtcNow + After;
+        var sportsTo = DateTimeOffset.UtcNow + SportsService.Horizon; // sports listings are kept a week ahead
         var programmes = new Dictionary<string, List<Programme>>(StringComparer.OrdinalIgnoreCase);
         var channels = new List<SourceChannel>();
         HashSet<string>? wanted = null;
@@ -309,7 +310,7 @@ public sealed class EpgIndex
                 var channel = reader.GetAttribute("channel");
                 var start = ParseTime(reader.GetAttribute("start"));
                 var stop = ParseTime(reader.GetAttribute("stop"));
-                if (channel is null || start is null || stop is null || stop <= from || start >= to ||
+                if (channel is null || start is null || stop is null || stop <= from || start >= sportsTo ||
                     (wanted != null && !wanted.Contains(channel)))
                 {
                     reader.Skip();
@@ -328,6 +329,7 @@ public sealed class EpgIndex
                 }
                 reader.Read();
                 if (string.IsNullOrWhiteSpace(title)) continue;
+                if (start >= to && !SportRules.AnyMatch(title, desc)) continue; // beyond 36 h: sports only
                 if (desc is { Length: > MaxDesc }) desc = desc[..MaxDesc].TrimEnd() + "…";
 
                 if (!programmes.TryGetValue(channel, out var list)) programmes[channel] = list = new List<Programme>();

@@ -41,6 +41,10 @@ def public_guide():
         for k in range(6):
             s, e = base + dt.timedelta(hours=k), base + dt.timedelta(hours=k + 1)
             out.append(f'<programme start="{fmt(s)}" stop="{fmt(e)}" channel="{i}"><title>{n} live {k}</title><desc>Live sport</desc></programme>')
+    # sports listings for the Sports finder, incl. one 3 days ahead (beyond the normal 36 h guide window)
+    far = base + dt.timedelta(days=3)
+    out.append(f'<programme start="{fmt(far)}" stop="{fmt(far + dt.timedelta(hours=2))}" channel="SkySp.F1.HD.uk"><title>Live MotoGP: Test Grand Prix</title></programme>')
+    out.append(f'<programme start="{fmt(far)}" stop="{fmt(far + dt.timedelta(hours=1))}" channel="SkySp.Golf.HD.uk"><title>Classic Golf</title></programme>')
     out.append('</tv>')
     return gzip.compress("".join(out).encode())
 
@@ -80,7 +84,8 @@ class H(BaseHTTPRequestHandler):
                                        {"stream_id": 103, "name": "UK: SKY SPORTS F1 FHD", "stream_icon": "", "epg_channel_id": "", "category_id": "1"},
                                        {"stream_id": 104, "name": "|UK| Premier Sports 1 ᴴᴰ", "stream_icon": "", "epg_channel_id": None, "category_id": "1"},
                                        {"stream_id": 105, "name": "Sky Sports PL backup", "stream_icon": "", "epg_channel_id": "SkySp.PL.HD.uk", "category_id": "1"},
-                                       {"stream_id": 106, "name": "FloRugby 01", "stream_icon": "", "epg_channel_id": "", "category_id": "1"}])
+                                       {"stream_id": 106, "name": "FloRugby 01", "stream_icon": "", "epg_channel_id": "", "category_id": "1"},
+                                       {"stream_id": 107, "name": "UK: SKY SPORTS F1 UHD", "stream_icon": "", "epg_channel_id": "", "category_id": "1"}])
             if a == "get_short_epg":
                 return self.send_json({"epg_listings": [{"title": "TmV3cw==", "stream_id": q.get("stream_id")}]})
             return self.send_json([])

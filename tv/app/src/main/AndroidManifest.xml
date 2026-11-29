@@ -53,6 +53,10 @@
             android:value="com.berts.iptvhub.CastOptionsProvider" />
 
         <activity
+            android:name=".SportsActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|navigation" />
+
+        <activity
             android:name=".SettingsActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|navigation" />
     </application>

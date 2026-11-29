@@ -28,6 +28,9 @@ builder.Services.AddSingleton<FavoritesStore>();
 builder.Services.AddSingleton<SyncService>();
 builder.Services.AddSingleton<EpgMapStore>();
 builder.Services.AddSingleton<EpgIndex>();
+builder.Services.AddSingleton<SportsSettingsStore>();
+builder.Services.AddSingleton<SportsService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SportsService>());
 builder.Services.AddHostedService<CatalogWarmup>();
 
 var app = builder.Build();
@@ -41,6 +44,8 @@ var sync = app.Services.GetRequiredService<SyncService>();
 var clients = app.Services.GetRequiredService<HttpClients>();
 var epg = app.Services.GetRequiredService<EpgIndex>();
 var epgMap = app.Services.GetRequiredService<EpgMapStore>();
+var sports = app.Services.GetRequiredService<SportsService>();
+var sportsSettings = app.Services.GetRequiredService<SportsSettingsStore>();
 var started = DateTime.UtcNow;
 
 hub.StateChanged += s => sync.Broadcast(s);
@@ -473,6 +478,55 @@ app.MapPost("/api/epg/map", async (HttpContext ctx) =>
     {
         return Results.BadRequest("Invalid JSON");
     }
+});
+
+// ---- Sports finder: upcoming broadcasts of followed sports, with the channels showing them (SAST) ----
+
+object SportsSettingsJson(SportsSettingsStore.Data d) => new
+{
+    sports = SportRules.BuiltIn.Select(r => new { id = r.Id, name = r.Name, enabled = d.Enabled.Contains(r.Id) }),
+    keywords = d.Keywords,
+    alertMinutes = d.AlertMinutes,
+};
+
+app.MapGet("/api/sports", async (HttpContext ctx) =>
+{
+    if (!AuthedQuery(ctx.Request)) return Results.Unauthorized();
+    if (!opts.ProviderConfigured) return NotConfigured();
+    var events = await sports.GetAsync(ctx.RequestAborted);
+    var liveOnly = ctx.Request.Query["live"] == "1";
+    var sport = ctx.Request.Query["sport"].ToString();
+    var filtered = events.Where(e => (!liveOnly || e.Live) && (sport.Length == 0 || e.Sport == sport));
+    return Results.Json(new
+    {
+        timezone = "SAST (UTC+2)",
+        generated = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        settings = SportsSettingsJson(sportsSettings.Snapshot()),
+        events = filtered.Select(e => new
+        {
+            key = e.Key, sport = e.Sport, sportName = e.SportName, title = e.Title, desc = e.Desc,
+            start = e.Start, end = e.End, day = e.Day, startText = e.StartText, endText = e.EndText,
+            live = e.Live, onNow = e.OnNow,
+            channels = e.Channels.Select(c => new { id = c.Id, name = c.Name, favorite = c.Favorite }),
+        }),
+    });
+});
+
+app.MapGet("/api/sports/settings", (HttpContext ctx) =>
+    AuthedQuery(ctx.Request) ? Results.Json(SportsSettingsJson(sportsSettings.Snapshot())) : Results.Unauthorized());
+
+// Body: {"enabled":["f1","rugby"],"keywords":["Springboks"],"alertMinutes":5}
+app.MapPut("/api/sports/settings", async (HttpContext ctx) =>
+{
+    if (!AuthedQuery(ctx.Request)) return Results.Unauthorized();
+    SportsSettingsStore.Data? d;
+    try { d = await JsonSerializer.DeserializeAsync<SportsSettingsStore.Data>(ctx.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web), ctx.RequestAborted); }
+    catch (JsonException) { return Results.BadRequest("Invalid JSON"); }
+    if (d is null) return Results.BadRequest();
+    sportsSettings.Save(d);
+    sync.Broadcast(new { type = "sportsChanged", settings = true });
+    _ = epg.GetAsync(CancellationToken.None); // rebuild in the background so new keywords look a week ahead
+    return Results.Json(SportsSettingsJson(sportsSettings.Snapshot()));
 });
 
 app.MapGet("/epg", () => Results.Content(EpgPage.Html.Replace("{{VERSION}}", AppInfo.Display), "text/html; charset=utf-8"));

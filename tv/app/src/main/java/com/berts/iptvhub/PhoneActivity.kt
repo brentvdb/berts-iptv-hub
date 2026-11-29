@@ -34,6 +34,8 @@ class PhoneActivity : Activity(), HubSync.Listener, Library.Listener {
     }
 
     private lateinit var connection: TextView
+    private lateinit var alertBanner: Button
+    private var alertEvent: SportEvent? = null
     private lateinit var castBanner: LinearLayout
     private lateinit var castText: TextView
     private lateinit var nowCard: LinearLayout
@@ -94,9 +96,13 @@ class PhoneActivity : Activity(), HubSync.Listener, Library.Listener {
         connection = label("", 12f, Neon.MUTED)
         titles.addView(connection)
         header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(10) })
+        header.addView(neonButton("🏆", Neon.GREEN) { startActivity(Intent(this, SportsActivity::class.java)) }, wrap(right = 8))
         header.addView(neonButton("Cast", Neon.CYAN) { pickTarget() }, wrap(right = 8))
         header.addView(neonButton("⚙", Neon.MAGENTA) { startActivity(Intent(this, SettingsActivity::class.java)) })
         root.addView(header)
+
+        alertBanner = neonButton("", Neon.AMBER) { watchAlert() }.apply { visibility = View.GONE }
+        root.addView(alertBanner, full(top = 10))
 
         castBanner = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -358,6 +364,21 @@ class PhoneActivity : Activity(), HubSync.Listener, Library.Listener {
             target = Target.Phone
             renderCast()
         }
+    }
+
+    override fun onSportAlert(event: SportEvent) {
+        alertEvent = event
+        alertBanner.text = "🔔 ${event.startText} SAST · ${event.sportName}: ${event.title} · ${event.channels.first().name} - tap to watch"
+        alertBanner.visibility = View.VISIBLE
+        alertBanner.postDelayed({ if (alertEvent == event) { alertBanner.visibility = View.GONE; alertEvent = null } }, 15 * 60_000L)
+    }
+
+    private fun watchAlert() {
+        val e = alertEvent ?: return
+        alertBanner.visibility = View.GONE
+        alertEvent = null
+        val ch = hub.library.byId[e.channels.first().id]
+        if (ch != null) onChannel(ch) else watchHere(e.channels.first().id, join = false)
     }
 
     override fun onCastResult(ok: Boolean, target: String) {

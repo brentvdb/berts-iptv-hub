@@ -97,6 +97,32 @@ class HubApi(private val config: HubConfig) {
         return Programme(title, desc, o.optLong("start"), o.optLong("end"))
     }
 
+    // ---- sports finder ----------------------------------------------------------------------------
+
+    fun sports(): SportsData {
+        val json = JSONObject(get(url("/api/sports")))
+        val settings = json.optJSONObject("settings") ?: JSONObject()
+        val sportsArr = settings.optJSONArray("sports") ?: JSONArray()
+        val sports = (0 until sportsArr.length()).mapNotNull { i ->
+            val o = sportsArr.optJSONObject(i) ?: return@mapNotNull null
+            SportDef(o.optString("id"), o.optString("name"), o.optBoolean("enabled"))
+        }
+        val kwArr = settings.optJSONArray("keywords") ?: JSONArray()
+        val keywords = (0 until kwArr.length()).map { kwArr.optString(it) }
+        val evArr = json.optJSONArray("events") ?: JSONArray()
+        val events = (0 until evArr.length()).mapNotNull { parseSportEvent(evArr.optJSONObject(it)) }
+        return SportsData(json.optString("timezone", "SAST"), sports, keywords, settings.optInt("alertMinutes", 5), events)
+    }
+
+    fun saveSportsSettings(enabled: List<String>, keywords: List<String>, alertMinutes: Int) {
+        val body = JSONObject()
+            .put("enabled", JSONArray(enabled))
+            .put("keywords", JSONArray(keywords))
+            .put("alertMinutes", alertMinutes)
+            .toString()
+        execute(Request.Builder().url(url("/api/sports/settings")).put(body.toRequestBody("application/json".toMediaType())).build())
+    }
+
     // ---- favourites (shared by every TV) ------------------------------------------------------
 
     fun favorites(): List<Int> {
@@ -160,6 +186,31 @@ class HubApi(private val config: HubConfig) {
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
     companion object {
+        fun parseSportEvent(o: JSONObject?): SportEvent? {
+            if (o == null) return null
+            val chArr = o.optJSONArray("channels") ?: JSONArray()
+            val channels = (0 until chArr.length()).mapNotNull { i ->
+                val c = chArr.optJSONObject(i) ?: return@mapNotNull null
+                SportChannel(c.optInt("id"), c.optString("name"), c.optBoolean("favorite"))
+            }
+            if (channels.isEmpty()) return null
+            return SportEvent(
+                key = o.optString("key"),
+                sport = o.optString("sport"),
+                sportName = o.optString("sportName"),
+                title = o.optString("title"),
+                desc = if (o.isNull("desc")) null else o.optString("desc").takeIf { it.isNotBlank() },
+                start = o.optLong("start"),
+                end = o.optLong("end"),
+                day = o.optString("day"),
+                startText = o.optString("startText"),
+                endText = o.optString("endText"),
+                live = o.optBoolean("live"),
+                onNow = o.optBoolean("onNow"),
+                channels = channels,
+            )
+        }
+
         /** Unauthenticated probe used by the network scan. */
         fun probe(client: OkHttpClient, baseUrl: String): HubInfo? {
             val url = "$baseUrl/api/version".toHttpUrlOrNull() ?: return null

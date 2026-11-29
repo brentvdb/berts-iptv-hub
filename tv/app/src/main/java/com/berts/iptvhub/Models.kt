@@ -40,3 +40,33 @@ data class HubState(
 
 /** Another app connected to the hub (from the sync "devices" list). kind: "tv" | "phone" | "unknown". */
 data class HubDevice(val id: String, val name: String, val kind: String)
+
+// ---- Sports finder (worked out on the hub; times already in SAST) --------------------------------
+
+data class SportChannel(val id: Int, val name: String, val favorite: Boolean)
+
+data class SportEvent(
+    val key: String,
+    val sport: String,
+    val sportName: String,
+    val title: String,
+    val desc: String?,
+    val start: Long,
+    val end: Long,
+    val day: String,
+    val startText: String,
+    val endText: String,
+    val live: Boolean,
+    val onNow: Boolean,
+    val channels: List<SportChannel>,
+)
+
+data class SportDef(val id: String, val name: String, val enabled: Boolean)
+
+data class SportsData(
+    val timezone: String,
+    val sports: List<SportDef>,
+    val keywords: List<String>,
+    val alertMinutes: Int,
+    val events: List<SportEvent>,
+)
