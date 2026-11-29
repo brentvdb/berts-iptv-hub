@@ -211,7 +211,10 @@ async Task ServeLive(HttpContext ctx, string user, string pass, string file)
         while (await reader.WaitToReadAsync(ct))
         {
             while (reader.TryRead(out var chunk))
+            {
                 await ctx.Response.Body.WriteAsync(chunk, ct);
+                sub.Sent(chunk.Length);
+            }
             await ctx.Response.Body.FlushAsync(ct);
         }
     }

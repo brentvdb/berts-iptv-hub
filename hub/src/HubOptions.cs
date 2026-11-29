@@ -23,8 +23,8 @@ public sealed class HubOptions
     /// <summary>Treat the provider stream as dead if no data arrives for this long.</summary>
     public int UpstreamStallSeconds { get; set; } = 15;
 
-    /// <summary>Per-TV send queue (chunks of up to 64 KB). A TV that falls this far behind is dropped.</summary>
-    public int SubscriberQueueChunks { get; set; } = 1024;
+    /// <summary>A TV more than this many MB behind the live stream is dropped (64 MB ≈ 20 s of 4K at 25 Mbps).</summary>
+    public int MaxBehindMB { get; set; } = 64;
 
     /// <summary>How often the background updater checks whether the channel list / EPG are due for an update.</summary>
     public int UpdateCheckMinutes { get; set; } = 30;

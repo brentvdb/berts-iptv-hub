@@ -5,26 +5,40 @@ namespace BertsIptvHub;
 /// <summary>One TV watching the current live stream.</summary>
 public sealed class Subscriber
 {
-    private readonly Channel<byte[]> _queue;
+    // Unbounded queue with a limit in *bytes*: providers often start a 4K stream with a burst of many tiny
+    // reads, so counting chunks (as 1.0-1.4.0 did) cut TVs off after a few seconds although little data was queued.
+    private readonly Channel<byte[]> _queue = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions
+    {
+        SingleReader = true,
+        SingleWriter = false,
+    });
+    private readonly long _maxBytes;
+    private long _queuedBytes;
 
-    public Subscriber(LiveSession session, string who, int capacity)
+    public Subscriber(LiveSession session, string who, long maxQueuedBytes)
     {
         Session = session;
         Who = who;
-        _queue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(capacity)
-        {
-            SingleReader = true,
-            SingleWriter = false,
-            FullMode = BoundedChannelFullMode.Wait, // TryWrite returns false when full → we drop the slow TV
-        });
+        _maxBytes = maxQueuedBytes;
     }
 
     public LiveSession Session { get; }
     public string Who { get; }
     public DateTime SinceUtc { get; } = DateTime.UtcNow;
     public ChannelReader<byte[]> Reader => _queue.Reader;
+    public long QueuedBytes => Interlocked.Read(ref _queuedBytes);
 
-    internal bool TryWrite(byte[] chunk) => _queue.Writer.TryWrite(chunk);
+    /// <summary>False when the TV is more than the allowed amount behind (then it is dropped).</summary>
+    internal bool TryWrite(byte[] chunk)
+    {
+        if (Interlocked.Read(ref _queuedBytes) + chunk.Length > _maxBytes) return false;
+        Interlocked.Add(ref _queuedBytes, chunk.Length);
+        return _queue.Writer.TryWrite(chunk);
+    }
+
+    /// <summary>Called after a chunk has been sent to the TV.</summary>
+    internal void Sent(int bytes) => Interlocked.Add(ref _queuedBytes, -bytes);
+
     internal void Complete() => _queue.Writer.TryComplete();
 }
 
@@ -101,7 +115,7 @@ public sealed class LiveSession
 
     public Subscriber AddSubscriber(string who)
     {
-        var s = new Subscriber(this, who, _o.SubscriberQueueChunks);
+        var s = new Subscriber(this, who, Math.Max(8, _o.MaxBehindMB) * 1024L * 1024L);
         lock (_lock)
         {
             if (_ended)
@@ -160,7 +174,8 @@ public sealed class LiveSession
             for (int i = _subs.Count - 1; i >= 0; i--)
             {
                 if (_subs[i].TryWrite(chunk)) continue;
-                _log.LogWarning("{Who} fell too far behind on {Name}; disconnecting it", _subs[i].Who, Info.Name);
+                _log.LogWarning("{Who} fell too far behind on {Name} ({MB:N0} MB waiting to be sent); disconnecting it",
+                    _subs[i].Who, Info.Name, _subs[i].QueuedBytes / 1048576.0);
                 _subs[i].Complete();
                 _subs.RemoveAt(i);
                 if (_subs.Count == 0) _emptySince = DateTime.UtcNow;

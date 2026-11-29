@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 USER, PASS = "provuser", "provpass"
-FILES = {101: "ch1.ts", 102: "ch2.ts"}
+FILES = {101: "ch1.ts", 102: "ch2.ts", 108: "ch1.ts"}
 lock = threading.Lock()
 active = 0
 max_seen = 0
@@ -122,6 +122,15 @@ class H(BaseHTTPRequestHandler):
                 self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.end_headers()
                 self.close_connection = True
                 pos = 0; chunk = int(rate / 10) // 188 * 188
+                if sid == 108:
+                    # 4K-style delivery: ~20 Mbps as thousands of tiny network packets per second
+                    import socket
+                    self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    while True:  # one packet at a time, like data arriving over the internet
+                        end = pos + 1316
+                        self.wfile.write(data[pos:end]); self.wfile.flush()
+                        pos = end if end < len(data) else 0
+                        time.sleep(0.0004)
                 while True:
                     end = pos + chunk
                     self.wfile.write(data[pos:end]); self.wfile.flush()

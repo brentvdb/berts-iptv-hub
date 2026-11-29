@@ -283,6 +283,24 @@ async def main():
     check("hub switched to the cast channel", last_state(inPhone)["streamId"] == 101, last_state(inPhone))
     await wsTv.close(); await wsPhone.close()
 
+    # ---- 4K-style stream: player pauses reading (buffer full) must not drop the TV (1.0-1.4.0 bug) ----
+    reader, writer = await asyncio.open_connection("127.0.0.1", 8090)
+    writer.write(b"GET /live/home/tvpass/108.ts?device=PausingTV HTTP/1.1\r\nHost: x\r\n\r\n"); await writer.drain()
+    got, ended = 0, False
+    async def read_for(sec):
+        nonlocal got, ended
+        t_end = time.time() + sec
+        while time.time() < t_end and not ended:
+            try: b = await asyncio.wait_for(reader.read(1 << 20), 0.5)
+            except asyncio.TimeoutError: continue
+            if not b: ended = True
+            got += len(b)
+    await read_for(3)
+    await asyncio.sleep(8)  # player buffer full: stops reading for a while
+    await read_for(3)
+    writer.close()
+    check("4K-rate TV not dropped when its player pauses reading", not ended and got > 5_000_000, f"received {got/1e6:.1f} MB, ended={ended}")
+
     # ---- CPU with 4 TVs ----
     pid = subprocess.run(["pgrep", "-f", "BertsIptvHub.dll"], capture_output=True, text=True).stdout.split()[0]
     def cpu():
